@@ -182,8 +182,11 @@ fn load_dotenv(cwd: &Path) -> Vec<(String, String)> {
 /// Assemble the full configuration from files and environment.
 pub fn read_config() -> Result<AppConfig> {
     let cwd = std::env::current_dir().context("failed to determine working directory")?;
+    read_config_in(&cwd)
+}
 
-    let file_env = load_dotenv(&cwd);
+pub(crate) fn read_config_in(base: &Path) -> Result<AppConfig> {
+    let file_env = load_dotenv(base);
     let process_env: Vec<(String, String)> = std::env::vars().collect();
 
     // Process env wins over .env (matches Node dotenv semantics).
@@ -198,7 +201,7 @@ pub fn read_config() -> Result<AppConfig> {
         .iter()
         .find(|(k, _)| k == "TOKENS_FILE")
         .map(|(_, v)| PathBuf::from(v))
-        .unwrap_or_else(|| cwd.join("tokens.txt"));
+        .unwrap_or_else(|| base.join("tokens.txt"));
 
     let accounts_from_file = load_tokens_from_file(&tokens_file);
     let accounts_from_env = load_accounts_from_env(&env);
@@ -348,13 +351,8 @@ mod tests {
     #[test]
     fn read_config_errors_without_accounts() {
         // No tokens in env; make sure error message is helpful.
-        let orig = std::env::current_dir().unwrap();
         let dir = tempdir().unwrap();
-        std::env::set_current_dir(dir.path()).unwrap();
-        // Ensure the temp dir has no .env/tokens.txt.
-        let result = read_config();
-        std::env::set_current_dir(&orig).unwrap();
-        let err = result.unwrap_err();
+        let err = read_config_in(dir.path()).unwrap_err();
         assert!(err.to_string().contains("No accounts found"));
     }
 }
