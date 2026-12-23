@@ -28,7 +28,7 @@
 - **Proxy support** through HTTP, HTTPS, and SOCKS5 agents.
 - **Anti-detect** randomized profiles, user agents, locales, timezones, headers, and staggered starts.
 - **Flexible configuration** through `tokens.txt`, `proxies.txt`, or environment variables.
-- **Verified** with `cargo test` (50 tests, including TypeScript output-parity corpus tests), `cargo clippy -- -D warnings`, and `cargo build --release` (no `unsafe` code).
+- **Verified** with `cargo test` (50 tests, including output-parity corpus tests), `cargo clippy -- -D warnings`, and `cargo build --release` (no `unsafe` code).
 
 ## ⚡ Quick Start
 
@@ -91,8 +91,7 @@ The binary is written to `target/release/easy-quest`. Copy it anywhere and run:
 ./easy-quest
 ```
 
-Requires a Rust toolchain (1.85+). No Node.js or npm needed — the original TypeScript
-implementation remains under [`legacy-typescript/`](./legacy-typescript) as a reference.
+Requires a Rust toolchain (1.85+). Pure Rust.
 
 ## 🧰 Development
 
@@ -112,7 +111,7 @@ src/
 │   └── anti_detect.rs    Randomized profiles, UA, locale, timezone, headers
 ├── discord/    Discord client, gateway, quest manager, and executor
 ├── tui/        ratatui rendering (menu, add-token, accounts, farming)
-├── utils/      Formatting, proxy, and helper utilities (TS-parity tested)
+├── utils/      Formatting, proxy, and helper utilities (corpus-tested)
 └── app.rs      Application state machine and event loop
 ```
 
@@ -125,7 +124,7 @@ needs no runtime dependency.
 ## ⚠️ Disclaimer
 
 Selfbots and user-token automation violate Discord's Terms of Service. This repository is
-provided for educational TypeScript and CLI architecture work only. Use it at your own risk;
+provided for educational CLI architecture work only. Use it at your own risk;
 the maintainer is not responsible for account restrictions or bans.
 
 ## 🙏 Credits

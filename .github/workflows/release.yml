@@ -12,14 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm pack
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - run: tar -czf "easy-quest-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" -C target/release easy-quest
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" easy-quest-tui-*.tgz --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" easy-quest-*.tar.gz --generate-notes --verify-tag
