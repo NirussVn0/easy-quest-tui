@@ -2,10 +2,8 @@
 
 # 🚀 Easy Quest TUI
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Ink](https://img.shields.io/badge/Ink-React%20TUI-06B6D4?style=for-the-badge&logo=react&logoColor=white)](https://github.com/vadimdemedes/ink)
-[![CI](https://img.shields.io/github/actions/workflow/status/NirussVn0/easy-quest-tui/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/NirussVn0/easy-quest-tui/actions/workflows/ci.yml)
+[![Rust](https://img.shields.io/badge/Rust-1.85%2B-dea584?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Cargo](https://img.shields.io/badge/Cargo-crates.io-2f6f4f?style=for-the-badge&logo=rust&logoColor=white)](https://crates.io/)
 [![License](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](./LICENSE)
 
 **A fast, interactive terminal dashboard for viewing and running Discord Quest progress across multiple accounts.**
@@ -24,21 +22,22 @@
 
 ## ✨ Features
 
-- **Interactive React TUI** with keyboard navigation and live status updates.
+- **Native Rust TUI** (ratatui + crossterm) with keyboard navigation and live status updates.
 - **Multi-account execution** with configurable per-account concurrency.
 - **Quest discovery and progress tracking** from Discord quest metadata.
-- **Proxy support** through HTTP, HTTPS, and SOCKS proxy agents.
+- **Proxy support** through HTTP, HTTPS, and SOCKS5 agents.
+- **Anti-detect** randomized profiles, user agents, locales, timezones, headers, and staggered starts.
 - **Flexible configuration** through `tokens.txt`, `proxies.txt`, or environment variables.
-- **Typed and verified** with strict TypeScript, ESLint, Prettier, and Vitest.
+- **Verified** with `cargo test` (50 tests, including TypeScript output-parity corpus tests), `cargo clippy -- -D warnings`, and `cargo build --release` (no `unsafe` code).
 
 ## ⚡ Quick Start
 
 ```bash
 git clone https://github.com/NirussVn0/easy-quest-tui.git
 cd easy-quest-tui
-npm install
+cargo build --release
 cp .env.example .env
-npm start
+./target/release/easy-quest
 ```
 
 The TUI can add an account interactively, or you can configure accounts before launch.
@@ -80,54 +79,48 @@ Also supported: `TOKENS`/`PROXIES` comma-separated lists, legacy `TOKEN`/`PROXY`
 
 ## 📦 Install
 
-### Windows
-
-Install [Node.js 22+](https://nodejs.org/), then install the release tarball from PowerShell:
-
-```powershell
-npm install --global https://github.com/NirussVn0/easy-quest-tui/releases/download/v2.0.1/easy-quest-tui-2.0.1.tgz
-easy-quest
-```
-
-### Arch Linux / CachyOS
-
-After the package recipe is submitted to the AUR:
+Build the release binary:
 
 ```bash
-yay -S easy-quest-tui
-easy-quest
+cargo build --release
 ```
 
-Until then, use the [Quick Start](#-quick-start) flow. See the complete publishing notes in
-[`docs/RELEASING.md`](./docs/RELEASING.md).
+The binary is written to `target/release/easy-quest`. Copy it anywhere and run:
+
+```bash
+./easy-quest
+```
+
+Requires a Rust toolchain (1.85+). No Node.js or npm needed — the original TypeScript
+implementation remains under [`legacy-typescript/`](./legacy-typescript) as a reference.
 
 ## 🧰 Development
 
-| Command                | Purpose                             |
-| ---------------------- | ----------------------------------- |
-| `npm run dev`          | Run directly from TypeScript        |
-| `npm run check`        | Typecheck, lint, and test           |
-| `npm run format:check` | Verify formatting                   |
-| `npm run build`        | Create the distributable CLI bundle |
-| `npm pack --dry-run`   | Inspect the npm release contents    |
+| Command                         | Purpose                          |
+| ------------------------------- | -------------------------------- |
+| `cargo run`                     | Run the TUI directly             |
+| `cargo test`                    | Run the full test suite (50)     |
+| `cargo clippy -- -D warnings`   | Lint (no warnings)               |
+| `cargo fmt`                     | Format code                      |
+| `cargo build --release`         | Produce the release binary        |
 
 ```text
 src/
-├── config/    Runtime configuration and client constants
-├── core/      Account orchestration and anti-detection behavior
-├── discord/   Discord client and quest manager
-├── types/     Shared TypeScript contracts
-├── ui/        Ink components and terminal interactions
-└── utils/     Formatting, proxy, and helper utilities
+├── config/     Runtime configuration and client constants
+├── core/       Account orchestration and anti-detection behavior
+│   ├── orchestrator.rs   Quest ordering, concurrency, and completion handling
+│   └── anti_detect.rs    Randomized profiles, UA, locale, timezone, headers
+├── discord/    Discord client, gateway, quest manager, and executor
+├── tui/        ratatui rendering (menu, add-token, accounts, farming)
+├── utils/      Formatting, proxy, and helper utilities (TS-parity tested)
+└── app.rs      Application state machine and event loop
 ```
 
 ## 🚢 Release
 
-Pushes and pull requests to `main` run CI on Node.js 22 and 24. A `v*` tag runs the
-release workflow and attaches an installable npm tarball to a GitHub release.
-
-For versioning, Windows distribution, and AUR submission steps, read
-[`docs/RELEASING.md`](./docs/RELEASING.md).
+Tag a release with `git tag v2.0.1 && git push origin v2.0.1`. Builds are reproducible via
+`cargo build --release` with the committed `Cargo.lock`; the binary is self-contained and
+needs no runtime dependency.
 
 ## ⚠️ Disclaimer
 

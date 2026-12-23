@@ -1,0 +1,42 @@
+[package]
+name = "easy-quest-tui"
+version = "2.0.1"
+edition = "2021"
+description = "Interactive native-Rust terminal dashboard for Discord Quest progress"
+license = "GPL-3.0-only"
+repository = "https://github.com/NirussVn0/easy-quest-tui"
+default-run = "easy-quest"
+
+[[bin]]
+name = "easy-quest"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+crossterm = "0.28"
+futures-util = "0.3"
+rand = "0.8"
+ratatui = "0.29"
+reqwest = { version = "0.12", features = ["json", "rustls-tls", "socks"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = "0.26"
+tokio-socks = "0.5"
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-native-roots"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+webpki-roots = "0.26"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
