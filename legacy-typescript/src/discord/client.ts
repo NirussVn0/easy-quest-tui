@@ -25,7 +25,7 @@ function patchIdentify() {
     payload: GatewaySendPayload,
   ) {
     if (payload.op === GatewayOpcodes.Identify) {
-      const token = this.strategy?.options?.token;
+      const token = (payload.d as any)?.token ?? this.strategy?.options?.token;
       const session = sessionRegistry.get(token);
       if (session) {
         payload.d = {
@@ -35,9 +35,14 @@ function patchIdentify() {
             is_fast_connect: false,
             gateway_connect_reasons: 'AppSkeleton',
           },
-          capabilities: 0,
-          presence: payload.d.presence,
-          compress: payload.d.compress,
+          capabilities: 1073741823,
+          presence: payload.d.presence ?? {
+            status: 'online',
+            since: 0,
+            activities: [],
+            afk: false,
+          },
+          compress: payload.d.compress ?? false,
           client_state: { guild_versions: {} },
         } as any;
       }
@@ -78,7 +83,27 @@ export class DiscordClient {
       makeRequest,
       timeout: requestTimeoutMs,
     }).setToken(token);
-    this.gateway = new WebSocketManager({ token, intents: 0, rest: this.rest });
+    const sessionStore = new Map<number, any>();
+    this.gateway = new WebSocketManager({
+      token,
+      intents: 0,
+      rest: this.rest,
+      retrieveSessionInfo: (shardId) => {
+        const info = sessionStore.get(shardId);
+        if (info && this.proxy && info.resumeURL && !info.resumeURL.includes('_proxy=')) {
+          const sep = info.resumeURL.includes('?') ? '&' : '?';
+          return {
+            ...info,
+            resumeURL: `${info.resumeURL}${sep}_proxy=${encodeURIComponent(this.proxy)}`,
+          };
+        }
+        return info ?? null;
+      },
+      updateSessionInfo: (shardId, info) => {
+        if (info) sessionStore.set(shardId, info);
+        else sessionStore.delete(shardId);
+      },
+    });
 
     // Override gateway info fetch to force a specific gateway URL & embed proxy if present
     this.gateway.fetchGatewayInformation = (
@@ -111,7 +136,18 @@ export class DiscordClient {
 
   /** Connect to Discord gateway */
   async connect(): Promise<void> {
+    sessionRegistry.set(this.token, this.session);
     await this.gateway.connect();
+  }
+
+  /** Reconnect to Discord gateway if needed */
+  async reconnect(): Promise<void> {
+    sessionRegistry.set(this.token, this.session);
+    try {
+      await this.gateway.connect();
+    } catch {
+      // Shard may already be connecting or active
+    }
   }
 
   /** Disconnect from gateway */

@@ -118,7 +118,15 @@ export function patchWebSocket(): void {
       let agent: any = undefined;
 
       try {
-        const urlObj = new URL(address);
+        let fixedAddress = address;
+        const firstQ = address.indexOf('?');
+        if (firstQ !== -1) {
+          const secondQ = address.indexOf('?', firstQ + 1);
+          if (secondQ !== -1) {
+            fixedAddress = address.slice(0, secondQ) + '&' + address.slice(secondQ + 1);
+          }
+        }
+        const urlObj = new URL(fixedAddress);
         const proxyVal = urlObj.searchParams.get('_proxy');
         if (proxyVal) {
           agent = createProxyAgent(proxyVal);

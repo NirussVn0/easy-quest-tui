@@ -96,13 +96,13 @@ implementation remains under [`legacy-typescript/`](./legacy-typescript) as a re
 
 ## 🧰 Development
 
-| Command                         | Purpose                          |
-| ------------------------------- | -------------------------------- |
-| `cargo run`                     | Run the TUI directly             |
-| `cargo test`                    | Run the full test suite (50)     |
-| `cargo clippy -- -D warnings`   | Lint (no warnings)               |
-| `cargo fmt`                     | Format code                      |
-| `cargo build --release`         | Produce the release binary        |
+| Command                       | Purpose                      |
+| ----------------------------- | ---------------------------- |
+| `cargo run`                   | Run the TUI directly         |
+| `cargo test`                  | Run the full test suite (50) |
+| `cargo clippy -- -D warnings` | Lint (no warnings)           |
+| `cargo fmt`                   | Format code                  |
+| `cargo build --release`       | Produce the release binary   |
 
 ```text
 src/

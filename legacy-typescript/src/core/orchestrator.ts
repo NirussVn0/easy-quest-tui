@@ -105,30 +105,61 @@ export class Orchestrator extends EventEmitter {
       this.activeClients.push(client);
       let isReady = false;
 
+      // Gateway connection error handling
       client.gateway.on('error', ({ error }) => {
-        account.status = 'error';
-        account.errorMessage = `Gateway: ${error.message}`;
-        this.emitUpdate();
-      });
-
-      client.gateway.on('closed', ({ code }) => {
         if (!isReady) {
+          account.errorMessage = `Gateway: ${error.message}`;
+          this.emitUpdate();
+        } else if (account.status !== 'farming' && account.status !== 'fetching_quests') {
           account.status = 'error';
-          account.errorMessage = `Gateway closed (code ${code})`;
+          account.errorMessage = `Gateway: ${error.message}`;
           this.emitUpdate();
         }
       });
 
-      // Wait for Ready event
+      client.gateway.on('closed', ({ code }) => {
+        if (!isReady) {
+          account.errorMessage = `Gateway closed (code ${code})`;
+          this.emitUpdate();
+        } else {
+          account.errorMessage = `Gateway closed (code ${code}), reconnecting...`;
+          this.emitUpdate();
+        }
+      });
+
+      client.client.on(GatewayDispatchEvents.Resumed, () => {
+        if (isReady && account.errorMessage?.startsWith('Gateway closed')) {
+          account.errorMessage = undefined;
+          this.emitUpdate();
+        }
+      });
+
+      // Wait for Ready or Resumed event
       await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(
-          () => reject(new Error('Gateway timeout')),
-          this.gatewayTimeoutMs,
-        );
+        let settled = false;
+
+        const timeout = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new Error('Gateway timeout'));
+        }, this.gatewayTimeoutMs);
+
+        const onClosed = ({ code }: { code: number }) => {
+          if (!isReady && !settled) {
+            if ([4004, 4010, 4011, 4012, 4013, 4014].includes(code)) {
+              settled = true;
+              clearTimeout(timeout);
+              reject(new Error(`Gateway closed unrecoverable (code ${code})`));
+            }
+          }
+        };
+        client!.gateway.on('closed', onClosed);
 
         client!.client.once(
           GatewayDispatchEvents.Ready,
           ({ data }: { data: { user: { username: string; id: string } } }) => {
+            if (settled) return;
+            settled = true;
             clearTimeout(timeout);
             isReady = true;
             account.username = data.user.username;
@@ -138,12 +169,33 @@ export class Orchestrator extends EventEmitter {
           },
         );
 
-        client!.client.once(GatewayDispatchEvents.Resumed, () => {
+        client!.client.once(GatewayDispatchEvents.Resumed, async () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
           isReady = true;
           account.errorMessage = undefined;
+          if (!account.username || account.username === 'Connecting...') {
+            try {
+              const me = (await client!.rest.get('/users/@me')) as {
+                username: string;
+                id: string;
+              };
+              account.username = me.username;
+              account.userId = me.id;
+            } catch {
+              // Ignore profile fetch failure
+            }
+          }
+          resolve();
         });
 
-        client!.connect().catch(reject);
+        client!.connect().catch((err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          reject(err);
+        });
       });
 
       // ── Phase 2: Fetch Quests ─────────────────────────────────────────
