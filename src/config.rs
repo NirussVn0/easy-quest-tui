@@ -348,11 +348,13 @@ mod tests {
     #[test]
     fn read_config_errors_without_accounts() {
         // No tokens in env; make sure error message is helpful.
+        let orig = std::env::current_dir().unwrap();
         let dir = tempdir().unwrap();
         std::env::set_current_dir(dir.path()).unwrap();
         // Ensure the temp dir has no .env/tokens.txt.
-        let err = read_config().unwrap_err();
+        let result = read_config();
+        std::env::set_current_dir(&orig).unwrap();
+        let err = result.unwrap_err();
         assert!(err.to_string().contains("No accounts found"));
-        std::env::set_current_dir("/mnt/sata_dev/code/_SRC/lazy-quest").unwrap();
     }
 }
