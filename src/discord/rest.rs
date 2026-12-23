@@ -1,7 +1,6 @@
 //! HTTP client with anti-detect headers and HTTP/SOCKS5 proxy support.
 //!
-//! Mirrors `legacy-typescript/src/utils/proxy.ts` + the `makeRequest` wrapper
-//! in `client.ts`. All quest operations ride on this client.
+//! All quest operations use this client.
 
 use std::time::Duration;
 

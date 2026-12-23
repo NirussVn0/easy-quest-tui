@@ -1,6 +1,6 @@
 //! Screen rendering functions.
 //!
-//! Each screen mirrors the corresponding JSX in `components.tsx`.
+//! Renders each application screen.
 
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -55,9 +55,12 @@ pub fn draw_menu(f: &mut Frame, app: &App) {
         .border_type(ratatui::widgets::BorderType::Double)
         .border_style(Style::default().fg(Color::Cyan));
 
-    let title = Line::from(vec![
-        Span::styled("🚀 EASY QUEST TUI", Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD)),
-    ]);
+    let title = Line::from(vec![Span::styled(
+        "🚀 EASY QUEST TUI",
+        Style::default()
+            .fg(Color::LightCyan)
+            .add_modifier(Modifier::BOLD),
+    )]);
     let subtitle = Line::from(vec![Span::styled(
         "Live terminal dashboard for Discord Quests",
         dim_style(),
@@ -66,7 +69,10 @@ pub fn draw_menu(f: &mut Frame, app: &App) {
     let mut lines = vec![title, subtitle, Line::default()];
 
     let items = [
-        format!("Start Quest Farming ({} account(s) loaded)", app.config.accounts.len()),
+        format!(
+            "Start Quest Farming ({} account(s) loaded)",
+            app.config.accounts.len()
+        ),
         "Add Account Token (TUI)".to_string(),
         "View Loaded Accounts".to_string(),
         "Exit".to_string(),
@@ -75,12 +81,17 @@ pub fn draw_menu(f: &mut Frame, app: &App) {
     for (i, item) in items.iter().enumerate() {
         let selected = i == app.menu_index;
         let style = if selected {
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(Color::White)
         };
         let marker = if selected { " ▶ " } else { "   " };
-        lines.push(Line::from(vec![Span::styled(marker, style), Span::styled(item.clone(), style)]));
+        lines.push(Line::from(vec![
+            Span::styled(marker, style),
+            Span::styled(item.clone(), style),
+        ]));
     }
 
     lines.push(Line::default());
@@ -111,10 +122,15 @@ pub fn draw_add_token(f: &mut Frame, app: &App) {
         .borders(Borders::ALL)
         .border_style(Style::default().fg(Color::Yellow));
 
-    let mut lines: Vec<Line> = vec![Line::from(vec![Span::styled(
-        "➕ Add Account Token",
-        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-    )]), Line::default()];
+    let mut lines: Vec<Line> = vec![
+        Line::from(vec![Span::styled(
+            "➕ Add Account Token",
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )]),
+        Line::default(),
+    ];
 
     lines.push(input_row(
         "Discord Token:",
@@ -157,7 +173,9 @@ fn input_row(
     active: bool,
 ) -> Line<'static> {
     let label_style = if active {
-        Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD)
+        Style::default()
+            .fg(Color::LightCyan)
+            .add_modifier(Modifier::BOLD)
     } else {
         Style::default().fg(Color::Gray)
     };
@@ -166,7 +184,11 @@ fn input_row(
     if value.is_empty() {
         spans.push(Span::styled(placeholder.to_string(), dim_style()));
     } else {
-        let display = if masked { "*".repeat(value.chars().count()) } else { value.to_string() };
+        let display = if masked {
+            "*".repeat(value.chars().count())
+        } else {
+            value.to_string()
+        };
         let input_style = if active {
             Style::default().fg(Color::LightCyan)
         } else {
@@ -178,7 +200,9 @@ fn input_row(
     if active {
         spans.push(Span::styled(
             "|",
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
         ));
     }
 
@@ -208,7 +232,11 @@ pub fn draw_view_accounts(f: &mut Frame, app: &App) {
                 s.push_str("...");
                 s
             };
-            let proxy_text = acc.proxy.as_deref().map(crate::utils::helpers::mask_proxy).unwrap_or_else(|| "none".to_string());
+            let proxy_text = acc
+                .proxy
+                .as_deref()
+                .map(crate::utils::helpers::mask_proxy)
+                .unwrap_or_else(|| "none".to_string());
             let proxy_style = if acc.proxy.is_some() {
                 Style::default().fg(Color::Yellow)
             } else {
@@ -218,7 +246,9 @@ pub fn draw_view_accounts(f: &mut Frame, app: &App) {
                 Span::styled(format!("#{} ", i + 1), Style::default().fg(Color::Cyan)),
                 Span::styled(
                     token_preview,
-                    Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+                    Style::default()
+                        .fg(Color::White)
+                        .add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(" | Proxy: ", dim_style()),
                 Span::styled(proxy_text, proxy_style),
@@ -270,7 +300,9 @@ pub fn draw_farming(f: &mut Frame, app: &App) {
     if running == 0 && !app.accounts.is_empty() {
         footer.push(Line::from(vec![Span::styled(
             "✔ Quest Farming Completed! All accounts processed.",
-            Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::LightGreen)
+                .add_modifier(Modifier::BOLD),
         )]));
     }
     footer.push(Line::from(vec![Span::styled(
@@ -280,7 +312,10 @@ pub fn draw_farming(f: &mut Frame, app: &App) {
 
     let footer_area = Rect {
         x: area.x,
-        y: cards_area.y.saturating_add(cards_area.height).min(area.y.saturating_add(area.height - 2)),
+        y: cards_area
+            .y
+            .saturating_add(cards_area.height)
+            .min(area.y.saturating_add(area.height - 2)),
         width: area.width,
         height: 2,
     };
@@ -311,10 +346,7 @@ fn summary_banner(app: &App) -> Paragraph<'static> {
     let completed_quests: u64 = app.accounts.iter().map(|a| a.completed_count).sum();
     let failed_quests: u64 = app.accounts.iter().map(|a| a.failed_count).sum();
 
-    let elapsed = app
-        .farm_started
-        .map(|t| t.elapsed().as_secs())
-        .unwrap_or(0);
+    let elapsed = app.farm_started.map(|t| t.elapsed().as_secs()).unwrap_or(0);
 
     let block = Block::default()
         .borders(Borders::ALL)
@@ -324,7 +356,9 @@ fn summary_banner(app: &App) -> Paragraph<'static> {
     lines.push(Line::from(vec![
         Span::styled(
             "Easy Quest TUI",
-            Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::LightCyan)
+                .add_modifier(Modifier::BOLD),
         ),
         Span::styled(" • Multi-Account • Anti-Detect", dim_style()),
         Span::raw("   "),
@@ -335,7 +369,9 @@ fn summary_banner(app: &App) -> Paragraph<'static> {
     row2.push(Span::styled("👤 ", Style::default()));
     row2.push(Span::styled(
         format!("{} ", app.accounts.len()),
-        Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+        Style::default()
+            .fg(Color::White)
+            .add_modifier(Modifier::BOLD),
     ));
     row2.push(Span::raw("accounts   "));
     row2.push(Span::styled(
@@ -394,7 +430,11 @@ fn account_card(app: &App, account: &AccountState) -> Vec<Line<'static>> {
     } else {
         Style::default().fg(acc_status_color)
     };
-    let border_char = if selected { "╔╗╚╝║═" } else { "┌┐└┘│─" };
+    let border_char = if selected {
+        "╔╗╚╝║═"
+    } else {
+        "┌┐└┘│─"
+    };
     let _ = border_char;
 
     let mut lines: Vec<Line> = Vec::new();
@@ -402,13 +442,20 @@ fn account_card(app: &App, account: &AccountState) -> Vec<Line<'static>> {
     // Header row: marker + #N + username + tokenPreview | status
     let header_marker = if selected { "▶ " } else { "  " };
     let header_style = if selected {
-        Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD)
+        Style::default()
+            .fg(Color::LightCyan)
+            .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+        Style::default()
+            .fg(Color::Cyan)
+            .add_modifier(Modifier::BOLD)
     };
     let status_text = account.status.as_str().to_uppercase();
     let header = Line::from(vec![
-        Span::styled(format!("{header_marker}#{}", account.index + 1), header_style),
+        Span::styled(
+            format!("{header_marker}#{}", account.index + 1),
+            header_style,
+        ),
         Span::raw(" "),
         Span::styled(
             account.username.clone(),
@@ -418,17 +465,32 @@ fn account_card(app: &App, account: &AccountState) -> Vec<Line<'static>> {
         Span::raw("   "),
         Span::styled(
             status_text,
-            Style::default().fg(acc_status_color).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(acc_status_color)
+                .add_modifier(Modifier::BOLD),
         ),
     ]);
     lines.push(header);
 
     // Stats row.
-    let elapsed = account.started_at.signed_duration_since(chrono::Utc::now()).num_seconds().unsigned_abs();
+    let elapsed = account
+        .started_at
+        .signed_duration_since(chrono::Utc::now())
+        .num_seconds()
+        .unsigned_abs();
     let mut stats: Vec<Span> = Vec::new();
-    stats.push(Span::styled(format!("ID: {}   ", account.user_id), dim_style()));
-    stats.push(Span::styled(format!("Proxy: {}   ", account.proxy), dim_style()));
-    stats.push(Span::styled(format!("⏱ {}   ", format_time(elapsed)), dim_style()));
+    stats.push(Span::styled(
+        format!("ID: {}   ", account.user_id),
+        dim_style(),
+    ));
+    stats.push(Span::styled(
+        format!("Proxy: {}   ", account.proxy),
+        dim_style(),
+    ));
+    stats.push(Span::styled(
+        format!("⏱ {}   ", format_time(elapsed)),
+        dim_style(),
+    ));
     stats.push(Span::styled(
         format!("✔ {}", account.completed_count),
         Style::default().fg(Color::Green),
@@ -495,7 +557,9 @@ fn account_card(app: &App, account: &AccountState) -> Vec<Line<'static>> {
                 }
             }
         }
-    } else if account.status != AccountStatus::Initializing && account.status != AccountStatus::Connecting {
+    } else if account.status != AccountStatus::Initializing
+        && account.status != AccountStatus::Connecting
+    {
         lines.push(Line::from(vec![Span::styled(
             "  No farmeable quests",
             dim_style(),
@@ -507,16 +571,29 @@ fn account_card(app: &App, account: &AccountState) -> Vec<Line<'static>> {
     let hor = if selected { "═" } else { "─" };
     let width = 80usize;
     bordered.push(Line::from(vec![Span::styled(
-        format!("{}{}{}", if selected { "╔" } else { "┌" }, hor.repeat(width), if selected { "╗" } else { "┐" }),
+        format!(
+            "{}{}{}",
+            if selected { "╔" } else { "┌" },
+            hor.repeat(width),
+            if selected { "╗" } else { "┐" }
+        ),
         border_style,
     )]));
     for line in lines {
-        let mut spans = vec![Span::styled(if selected { "║ " } else { "│ " }, border_style)];
+        let mut spans = vec![Span::styled(
+            if selected { "║ " } else { "│ " },
+            border_style,
+        )];
         spans.extend(line.spans);
         bordered.push(Line::from(spans));
     }
     bordered.push(Line::from(vec![Span::styled(
-        format!("{}{}{}", if selected { "╚" } else { "└" }, hor.repeat(width), if selected { "╝" } else { "┘" }),
+        format!(
+            "{}{}{}",
+            if selected { "╚" } else { "└" },
+            hor.repeat(width),
+            if selected { "╝" } else { "┘" }
+        ),
         border_style,
     )]));
 
@@ -533,9 +610,6 @@ fn progress_bar(remaining: u64, total: u64) -> Vec<Span<'static>> {
         Span::styled("  ", Style::default()),
         Span::styled("█".repeat(filled), Style::default().fg(Color::Cyan)),
         Span::styled("░".repeat(empty), Style::default().fg(Color::Gray)),
-        Span::styled(
-            format!(" {}%", pct),
-            Style::default().fg(Color::LightCyan),
-        ),
+        Span::styled(format!(" {}%", pct), Style::default().fg(Color::LightCyan)),
     ]
 }

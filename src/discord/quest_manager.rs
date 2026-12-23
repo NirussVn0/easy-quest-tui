@@ -1,5 +1,4 @@
 //! Quest manager: fetch, filter and annotate quests from the Discord API.
-//! Mirrors `legacy-typescript/src/discord/quest-manager.ts`.
 
 use anyhow::Result;
 
@@ -64,7 +63,11 @@ impl QuestManager {
 
     /// Find the first task type we can act on for a quest.
     fn find_supported_task(&self, quest: &Quest) -> Option<QuestTaskType> {
-        let task_config = quest.config.task_config.as_ref().or(quest.config.task_config_v2.as_ref())?;
+        let task_config = quest
+            .config
+            .task_config
+            .as_ref()
+            .or(quest.config.task_config_v2.as_ref())?;
         QuestTaskType::SUPPORTED
             .into_iter()
             .find(|t| task_config.tasks.contains_key(t.as_str()))
@@ -128,7 +131,9 @@ mod tests {
     #[test]
     fn farmeable_filters_preview_and_unsupported() {
         // Build a manager with a dummy rest so we can call the pure methods.
-        let rest = crate::discord::rest::DiscordRest::new("tok".into(), None, Duration::from_secs(5)).unwrap();
+        let rest =
+            crate::discord::rest::DiscordRest::new("tok".into(), None, Duration::from_secs(5))
+                .unwrap();
         let mgr = QuestManager::new(rest);
         let quests = vec![
             make_quest("1", Some(QuestTaskType::WatchVideo), false),
@@ -142,7 +147,9 @@ mod tests {
 
     #[test]
     fn valid_progress_filters_max_value() {
-        let rest = crate::discord::rest::DiscordRest::new("tok".into(), None, Duration::from_secs(5)).unwrap();
+        let rest =
+            crate::discord::rest::DiscordRest::new("tok".into(), None, Duration::from_secs(5))
+                .unwrap();
         let mgr = QuestManager::new(rest);
         let mut q = make_quest("1", Some(QuestTaskType::WatchVideo), false);
         let mut progress = HashMap::new();

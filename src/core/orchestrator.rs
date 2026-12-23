@@ -1,6 +1,6 @@
 //! Orchestrator: coordinates multiple accounts for concurrent quest farming.
 //!
-//! Mirrors `legacy-typescript/src/core/orchestrator.ts`. Each account runs its
+//! Each account runs its
 //! own anti-detect session, connects to the gateway, fetches quests, then
 //! farms them with a worker pool that preserves input order (the ordering fix).
 
@@ -47,14 +47,15 @@ struct Inner {
     quest_timeout: Duration,
 }
 
-
 impl Inner {
     fn snapshot(&self) -> Vec<AccountState> {
         self.accounts.lock().unwrap().clone()
     }
 
     fn emit_update(&self) {
-        let _ = self.event_tx.send(OrchestratorEvent::Update(self.snapshot()));
+        let _ = self
+            .event_tx
+            .send(OrchestratorEvent::Update(self.snapshot()));
     }
 
     fn set_account(&self, index: usize, f: impl FnOnce(&mut AccountState)) {
@@ -76,8 +77,10 @@ where
         return;
     }
     let worker_count = concurrency.min(total).max(1);
-    let tasks: Vec<std::sync::Mutex<Option<F>>> =
-        tasks.into_iter().map(|f| std::sync::Mutex::new(Some(f))).collect();
+    let tasks: Vec<std::sync::Mutex<Option<F>>> = tasks
+        .into_iter()
+        .map(|f| std::sync::Mutex::new(Some(f)))
+        .collect();
     let tasks = Arc::new(tasks);
     let next_index = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let mut workers = Vec::with_capacity(worker_count);
@@ -124,11 +127,16 @@ impl Orchestrator {
     pub fn new(
         accounts_config: Vec<AccountConfig>,
         options: OrchestratorOptions,
-    ) -> (std::sync::Arc<Self>, mpsc::UnboundedReceiver<OrchestratorEvent>) {
+    ) -> (
+        std::sync::Arc<Self>,
+        mpsc::UnboundedReceiver<OrchestratorEvent>,
+    ) {
         let concurrency = options.concurrency.unwrap_or(3).clamp(1, 10);
         let request_timeout = options.request_timeout.unwrap_or(Duration::from_secs(30));
         let gateway_timeout = options.gateway_timeout.unwrap_or(Duration::from_secs(90));
-        let quest_timeout = options.quest_timeout.unwrap_or(Duration::from_secs(30 * 60));
+        let quest_timeout = options
+            .quest_timeout
+            .unwrap_or(Duration::from_secs(30 * 60));
 
         let (event_tx, event_rx) = mpsc::unbounded_channel();
         let initial: Vec<AccountState> = accounts_config
@@ -145,7 +153,11 @@ impl Orchestrator {
                 error_message: None,
                 completed_count: 0,
                 failed_count: 0,
-                proxy: acc.proxy.as_deref().map(mask_proxy).unwrap_or_else(|| "none".to_string()),
+                proxy: acc
+                    .proxy
+                    .as_deref()
+                    .map(mask_proxy)
+                    .unwrap_or_else(|| "none".to_string()),
             })
             .collect();
 
@@ -338,14 +350,19 @@ async fn connect_account(
                         });
                     }
                 }
-                return Ok(AccountConnection { rest, gateway_cancel });
+                return Ok(AccountConnection {
+                    rest,
+                    gateway_cancel,
+                });
             }
             Ok(Some(GatewayEvent::Error(e))) => {
                 return Err(anyhow::anyhow!("Gateway error: {e}"));
             }
             Ok(Some(GatewayEvent::Closed(code, _))) => {
                 if is_unrecoverable(code) {
-                    return Err(anyhow::anyhow!("Gateway closed unrecoverable (code {code})"));
+                    return Err(anyhow::anyhow!(
+                        "Gateway closed unrecoverable (code {code})"
+                    ));
                 }
                 // Resumable close: the loop reconnects; keep waiting.
             }
@@ -367,7 +384,10 @@ async fn connect_gateway(
     inner: Arc<Inner>,
     token: &str,
     proxy: Option<&str>,
-) -> Result<(mpsc::UnboundedReceiver<GatewayEvent>, tokio::sync::watch::Sender<bool>)> {
+) -> Result<(
+    mpsc::UnboundedReceiver<GatewayEvent>,
+    tokio::sync::watch::Sender<bool>,
+)> {
     let (tx, rx) = mpsc::unbounded_channel();
     let session = crate::core::anti_detect::create_session();
     let token = token.to_string();
@@ -477,8 +497,7 @@ async fn fetch_quests(
                         inner.set_account(index, |a| {
                             if let Some(q) = a.quests.get_mut(slot) {
                                 q.status = QuestStatus::Error;
-                                q.error_message =
-                                    Some("Execution failed or timed out".to_string());
+                                q.error_message = Some("Execution failed or timed out".to_string());
                             }
                             a.failed_count += 1;
                         });
@@ -539,7 +558,10 @@ mod tests {
         }
         run_with_concurrency(tasks, 3).await;
         let results = results.lock().await;
-        assert_eq!(*results, vec![Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)]);
+        assert_eq!(
+            *results,
+            vec![Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)]
+        );
     }
 
     #[tokio::test]

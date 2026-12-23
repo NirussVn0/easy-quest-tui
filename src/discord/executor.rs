@@ -1,7 +1,6 @@
 //! Quest executor: enroll → watch-video / heartbeat task → completion.
 //!
-//! Mirrors `legacy-typescript/src/discord/quest-manager.ts` (QuestExecutor),
-//! with two deliberate robustness upgrades:
+//! Retains the original implementation's behavior with two robustness upgrades:
 //!
 //! 1. **Ordering by construction** — each quest is executed in a stable slot
 //!    and results are written back to that slot; no JS-style `results[index]`
@@ -13,9 +12,9 @@
 
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
 use crate::types::{Quest, QuestTaskConfig, QuestTaskType, QuestUserStatus};
 use crate::utils::random::{rand_float, rand_int};
+use anyhow::Result;
 use serde_json::{json, Value};
 
 /// Outcome of executing one quest.
@@ -52,15 +51,25 @@ impl QuestState {
     }
 
     pub fn is_enrolled(&self) -> bool {
-        self.status.as_ref().and_then(|s| s.enrolled_at.as_ref()).is_some()
+        self.status
+            .as_ref()
+            .and_then(|s| s.enrolled_at.as_ref())
+            .is_some()
     }
 
     pub fn is_completed(&self) -> bool {
-        self.status.as_ref().and_then(|s| s.completed_at.as_ref()).is_some()
+        self.status
+            .as_ref()
+            .and_then(|s| s.completed_at.as_ref())
+            .is_some()
     }
 
     pub fn task_config(&self) -> Option<&QuestTaskConfig> {
-        self.quest.config.task_config.as_ref().or(self.quest.config.task_config_v2.as_ref())
+        self.quest
+            .config
+            .task_config
+            .as_ref()
+            .or(self.quest.config.task_config_v2.as_ref())
     }
 
     pub fn supported_task(&self) -> Option<QuestTaskType> {
@@ -71,7 +80,10 @@ impl QuestState {
     }
 
     pub fn target_for(&self, task: QuestTaskType) -> Option<u64> {
-        self.task_config()?.tasks.get(task.as_str()).map(|t| t.target)
+        self.task_config()?
+            .tasks
+            .get(task.as_str())
+            .map(|t| t.target)
     }
 
     pub fn done_seconds(&self, task: QuestTaskType) -> u64 {
@@ -168,7 +180,8 @@ async fn execute_quest_inner(
         QuestTaskType::PlayOnDesktop
         | QuestTaskType::StreamOnDesktop
         | QuestTaskType::PlayActivity => {
-            execute_heartbeat_task(transport, quest, task_type, target, on_progress, is_aborted).await
+            execute_heartbeat_task(transport, quest, task_type, target, on_progress, is_aborted)
+                .await
         }
     }
 }
@@ -299,16 +312,15 @@ async fn execute_heartbeat_task(
                 body["stream_key"] = json!("call:0:1");
             }
             _ => {
-            body["application_id"] = quest
-                .quest
-                .config
-                .application
-                .as_ref()
-                .map(|a| json!(a.id))
-                .unwrap_or(Value::Null);
+                body["application_id"] = quest
+                    .quest
+                    .config
+                    .application
+                    .as_ref()
+                    .map(|a| json!(a.id))
+                    .unwrap_or(Value::Null);
+            }
         }
-    }
-
 
         let path = format!("/quests/{}/heartbeat", quest.id());
         let res = match transport.post_json(&path, body, false).await {
@@ -353,7 +365,6 @@ async fn execute_heartbeat_task(
     on_progress(0);
     QuestResult::Completed
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -526,7 +537,10 @@ mod tests {
             traffic_metadata_raw: None,
             traffic_metadata_sealed: None,
         };
-        QuestState { quest, status: Some(status) }
+        QuestState {
+            quest,
+            status: Some(status),
+        }
     }
 
     #[tokio::test]
@@ -540,7 +554,10 @@ mod tests {
         let log = t.log.lock().unwrap();
         // Only one progress post (the one that got completed) + final tick? No:
         // completed breaks the loop, so only 1 video-progress call.
-        let posts: Vec<_> = log.iter().filter(|(p, _)| p.contains("video-progress")).collect();
+        let posts: Vec<_> = log
+            .iter()
+            .filter(|(p, _)| p.contains("video-progress"))
+            .collect();
         assert_eq!(posts.len(), 1);
     }
 
@@ -555,13 +572,19 @@ mod tests {
         let result = execute_quest(&t, q, |_| {}, || false, Duration::from_secs(30)).await;
         assert_eq!(result, QuestResult::Completed);
         let log = t.log.lock().unwrap();
-        let posts: Vec<_> = log.iter().filter(|(p, _)| p.contains("video-progress")).collect();
+        let posts: Vec<_> = log
+            .iter()
+            .filter(|(p, _)| p.contains("video-progress"))
+            .collect();
         // Last post must carry the exact target.
         let last = posts.last().unwrap();
         // TS posts `timestamp + Math.random()*0.5`; once we reach the target
         // the loop exits, so the final post carries target + jitter.
         let ts = last.1["timestamp"].as_f64().unwrap();
-        assert!((100.0..100.6).contains(&ts), "final timestamp {ts} not target+jitter");
+        assert!(
+            (100.0..100.6).contains(&ts),
+            "final timestamp {ts} not target+jitter"
+        );
     }
 
     #[tokio::test]

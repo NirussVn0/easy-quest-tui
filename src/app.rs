@@ -1,17 +1,16 @@
 //! Application state machine + event loop for the TUI.
 //!
-//! Mirrors `legacy-typescript/src/ui/components.tsx` (screens: menu, add_token,
-//! view_accounts, farming).
+//! Screens include menu, add_token, view_accounts, and farming.
 
 use std::io;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use crossterm::cursor::Show;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
 };
-use crossterm::cursor::Show;
 use crossterm::ExecutableCommand;
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
@@ -116,8 +115,7 @@ impl App {
             if let Some(rx) = self.orchestrator_rx.as_mut() {
                 while let Ok(event) = rx.try_recv() {
                     match event {
-                        OrchestratorEvent::Update(accounts)
-                        | OrchestratorEvent::Done(accounts) => {
+                        OrchestratorEvent::Update(accounts) | OrchestratorEvent::Done(accounts) => {
                             self.accounts = accounts;
                         }
                     }
@@ -160,10 +158,18 @@ impl App {
     fn handle_menu_key(&mut self, key: KeyEvent, exit: &mut bool) {
         match key.code {
             KeyCode::Up => {
-                self.menu_index = if self.menu_index == 0 { 3 } else { self.menu_index - 1 };
+                self.menu_index = if self.menu_index == 0 {
+                    3
+                } else {
+                    self.menu_index - 1
+                };
             }
             KeyCode::Down => {
-                self.menu_index = if self.menu_index < 3 { self.menu_index + 1 } else { 0 };
+                self.menu_index = if self.menu_index < 3 {
+                    self.menu_index + 1
+                } else {
+                    0
+                };
             }
             KeyCode::Enter => match self.menu_index {
                 0 => self.start_farming(),

@@ -1,7 +1,6 @@
 //! Minimal Discord Gateway client with anti-detect identity and proxy support.
 //!
-//! The original TypeScript app relies on `@discordjs/core` for the gateway.
-//! The Rust port implements the same wire protocol: connect, HELLO, IDENTIFY
+//! Implements the gateway wire protocol: connect, HELLO, IDENTIFY
 //! (or RESUME), READY/RESUMED, heartbeats, RECONNECT/INVALID_SESSION handling
 //! and clean disconnect. HTTP and SOCKS5 proxies are supported (TCP tunnel →
 //! TLS → WebSocket).
@@ -80,9 +79,15 @@ impl ProxyEndpoint {
         if url.is_empty() {
             return Ok(None);
         }
-        let (scheme, rest) = if let Some(r) = url.strip_prefix("socks5://").or_else(|| url.strip_prefix("socks5h://")) {
+        let (scheme, rest) = if let Some(r) = url
+            .strip_prefix("socks5://")
+            .or_else(|| url.strip_prefix("socks5h://"))
+        {
             (ProxyScheme::Socks5, r)
-        } else if let Some(r) = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://")) {
+        } else if let Some(r) = url
+            .strip_prefix("http://")
+            .or_else(|| url.strip_prefix("https://"))
+        {
             (ProxyScheme::Http, r)
         } else {
             return Err(anyhow!("unsupported proxy scheme in {url}"));
@@ -95,11 +100,16 @@ impl ProxyEndpoint {
         let (host, port) = match hostport.rsplit_once(':') {
             Some((h, p)) => (
                 h.to_string(),
-                p.parse::<u16>().with_context(|| format!("invalid proxy port in {url}"))?,
+                p.parse::<u16>()
+                    .with_context(|| format!("invalid proxy port in {url}"))?,
             ),
             None => (
                 hostport.to_string(),
-                if scheme == ProxyScheme::Socks5 { 1080 } else { 8080 },
+                if scheme == ProxyScheme::Socks5 {
+                    1080
+                } else {
+                    8080
+                },
             ),
         };
         let (username, password) = match userinfo {
@@ -130,7 +140,11 @@ impl ProxyEndpoint {
 type WsStream = WebSocketStream<tokio_rustls::client::TlsStream<TcpStream>>;
 
 /// Establish a TCP connection, optionally tunneling through a proxy.
-async fn connect_tcp(target_host: &str, target_port: u16, proxy: Option<&ProxyEndpoint>) -> Result<TcpStream> {
+async fn connect_tcp(
+    target_host: &str,
+    target_port: u16,
+    proxy: Option<&ProxyEndpoint>,
+) -> Result<TcpStream> {
     match proxy {
         None => {
             use std::net::ToSocketAddrs;
@@ -207,7 +221,10 @@ async fn tunnel_http_connect(
 
 /// Wrap a TCP stream in TLS with webpki root certificates.
 #[allow(deprecated)]
-async fn tls_connect(stream: TcpStream, host: &str) -> Result<tokio_rustls::client::TlsStream<TcpStream>> {
+async fn tls_connect(
+    stream: TcpStream,
+    host: &str,
+) -> Result<tokio_rustls::client::TlsStream<TcpStream>> {
     let config = tokio_rustls::rustls::ClientConfig::builder()
         .with_root_certificates(tokio_rustls::rustls::RootCertStore {
             roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
@@ -218,13 +235,18 @@ async fn tls_connect(stream: TcpStream, host: &str) -> Result<tokio_rustls::clie
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
     connector
         .connect(server_name, stream)
-        .map_err(|e| anyhow!("TLS handshake failed: {e}")).await
+        .map_err(|e| anyhow!("TLS handshake failed: {e}"))
+        .await
 }
 
 /// Open a fresh WebSocket connection: TCP → proxy tunnel → TLS → WebSocket.
 async fn dial(proxy: Option<&ProxyEndpoint>) -> Result<WsStream> {
     let request = GATEWAY_URL.into_client_request()?;
-    let host = request.uri().host().unwrap_or("gateway.discord.gg").to_string();
+    let host = request
+        .uri()
+        .host()
+        .unwrap_or("gateway.discord.gg")
+        .to_string();
     let port = request.uri().port_u16().unwrap_or(443);
 
     let tcp = connect_tcp(&host, port, proxy).await?;
@@ -242,7 +264,9 @@ async fn wait_for_hello(ws: &mut WsStream) -> Result<Duration> {
                     let v: Value = serde_json::from_str(&text)?;
                     if v["op"] == 10 {
                         let interval = v["d"]["heartbeat_interval"].as_u64().unwrap_or(41250);
-                        return Ok::<Duration, anyhow::Error>(Duration::from_millis(interval.max(1000)));
+                        return Ok::<Duration, anyhow::Error>(Duration::from_millis(
+                            interval.max(1000),
+                        ));
                     }
                 }
                 Some(Ok(_)) => {}
@@ -287,7 +311,10 @@ fn parse_ready(v: &Value) -> Result<GatewayReady> {
         return Err(anyhow!("READY payload missing session_id"));
     }
     Ok(GatewayReady {
-        username: d["user"]["username"].as_str().unwrap_or("Unknown").to_string(),
+        username: d["user"]["username"]
+            .as_str()
+            .unwrap_or("Unknown")
+            .to_string(),
         user_id: d["user"]["id"].as_str().unwrap_or("-").to_string(),
         session_id,
     })
@@ -425,7 +452,11 @@ pub async fn run_gateway_loop(
             loop {
                 interval.tick().await;
                 let payload = json!({"op": 1, "d": null});
-                if sink.send(Message::Text(payload.to_string().into())).await.is_err() {
+                if sink
+                    .send(Message::Text(payload.to_string().into()))
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -532,14 +563,18 @@ mod tests {
 
     #[test]
     fn proxy_parsing() {
-        let px = ProxyEndpoint::parse("http://user:pass@host:8080").unwrap().unwrap();
+        let px = ProxyEndpoint::parse("http://user:pass@host:8080")
+            .unwrap()
+            .unwrap();
         assert_eq!(px.scheme, ProxyScheme::Http);
         assert_eq!(px.host, "host");
         assert_eq!(px.port, 8080);
         assert_eq!(px.username.as_deref(), Some("user"));
         assert_eq!(px.password.as_deref(), Some("pass"));
 
-        let px = ProxyEndpoint::parse("socks5://127.0.0.1:1080").unwrap().unwrap();
+        let px = ProxyEndpoint::parse("socks5://127.0.0.1:1080")
+            .unwrap()
+            .unwrap();
         assert_eq!(px.scheme, ProxyScheme::Socks5);
         assert_eq!(px.host, "127.0.0.1");
         assert_eq!(px.port, 1080);
@@ -575,9 +610,17 @@ mod tests {
         assert_eq!(v["d"]["intents"], 0);
         assert_eq!(v["d"]["capabilities"], 1073741823);
         assert_eq!(v["d"]["properties"]["is_fast_connect"], false);
-        assert_eq!(v["d"]["properties"]["gateway_connect_reasons"], "AppSkeleton");
+        assert_eq!(
+            v["d"]["properties"]["gateway_connect_reasons"],
+            "AppSkeleton"
+        );
         assert_eq!(v["d"]["presence"]["status"], "online");
-        assert!(v["d"]["properties"]["client_build_number"].as_u64().unwrap() > 0);
+        assert!(
+            v["d"]["properties"]["client_build_number"]
+                .as_u64()
+                .unwrap()
+                > 0
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Hardcoded quest display database (mirrors `legacy-typescript/src/config/questDb.ts`).
+//! Hardcoded quest display database.
 //! Used as a fallback for quest names when API metadata is missing.
 
 use std::collections::HashMap;
@@ -67,7 +67,10 @@ mod tests {
     #[test]
     fn known_quest_resolves() {
         assert_eq!(quest_name("1440059727005614090"), Some("Opera GX"));
-        assert_eq!(quest_name("1418350811687419914"), Some("The Power of Nitro"));
+        assert_eq!(
+            quest_name("1418350811687419914"),
+            Some("The Power of Nitro")
+        );
     }
 
     #[test]

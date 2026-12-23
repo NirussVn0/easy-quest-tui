@@ -1,16 +1,16 @@
 #![forbid(unsafe_code)]
 //! Easy Quest TUI — native Rust terminal dashboard for Discord Quest farming.
 //!
-//! A full port of the TypeScript/Ink implementation, preserving all core
+//! A port of the original implementation, preserving all core
 //! features (multi-account farming, anti-detect, proxies, timeouts, in-TUI
 //! account management) while fixing quest ordering and stuck-state issues.
 
-mod types;
 mod app;
 mod config;
 mod core;
 mod discord;
 mod tui;
+mod types;
 mod utils;
 
 use anyhow::Result;

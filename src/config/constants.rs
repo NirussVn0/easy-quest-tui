@@ -1,5 +1,4 @@
-//! Client profile constants used for anti-detection (mirrors the TypeScript
-//! `src/config/constants.ts`).
+//! Client profile constants used for anti-detection.
 
 use serde::Serialize;
 use uuid::Uuid;
@@ -91,7 +90,9 @@ pub const USER_AGENTS: &[&str] = &[
 ];
 
 /// Rotating locale/language list.
-pub const LOCALES: &[&str] = &["en-US", "en-GB", "ja", "vi", "ko", "zh-CN", "fr", "de", "es"];
+pub const LOCALES: &[&str] = &[
+    "en-US", "en-GB", "ja", "vi", "ko", "zh-CN", "fr", "de", "es",
+];
 
 /// Rotating timezones.
 pub const TIMEZONES: &[&str] = &[

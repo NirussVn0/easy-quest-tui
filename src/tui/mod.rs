@@ -1,4 +1,4 @@
-//! TUI rendering (ratatui). Mirrors `legacy-typescript/src/ui/components.tsx`.
+//! TUI rendering (ratatui).
 
 pub mod draw;
 

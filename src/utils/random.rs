@@ -1,5 +1,4 @@
-//! Randomised utilities to make bot behaviour look human/natural
-//! (mirrors `legacy-typescript/src/utils/random.ts`).
+//! Randomised utilities to make bot behaviour look human/natural.
 
 use rand::Rng;
 
@@ -75,8 +74,9 @@ mod tests {
         let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
         let f = flag.clone();
         assert!(
-            !sleep_interruptible(100_000, move || f.load(std::sync::atomic::Ordering::Relaxed))
-                .await
+            !sleep_interruptible(100_000, move || f
+                .load(std::sync::atomic::Ordering::Relaxed))
+            .await
         );
         assert!(sleep_interruptible(10, || false).await);
     }

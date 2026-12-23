@@ -1,7 +1,7 @@
-//! Shared data model for the app (mirrors `legacy-typescript/src/types/index.ts`).
+//! Shared data model for the app.
 //!
-//! Many fields exist only to fully deserialize Discord API responses (parity
-//! with the TS type definitions); they are intentionally never read.
+//! Many fields exist only to fully deserialize Discord API responses and are
+//! intentionally never read.
 
 #![allow(dead_code)]
 

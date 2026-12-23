@@ -1,10 +1,12 @@
-//! Anti-detection strategies (mirrors `legacy-typescript/src/core/anti-detect.ts`).
+//! Anti-detection strategies.
 //!
 //! Each account gets a unique session profile. HTTP requests are decorated
 //! with headers that vary per request so farm traffic looks like a real
 //! Discord client navigating the app.
 
-use crate::config::constants::{build_properties, ClientProperties, CLIENT_PROFILES, LOCALES, TIMEZONES, USER_AGENTS};
+use crate::config::constants::{
+    build_properties, ClientProperties, CLIENT_PROFILES, LOCALES, TIMEZONES, USER_AGENTS,
+};
 use crate::utils::random::{pick, rand_int, sleep, sleep_interruptible};
 
 /// A per-account anti-detect session.
@@ -55,7 +57,10 @@ pub fn base_headers(session: &AntiDetectSession, method: &str) -> reqwest::heade
         headers.insert(ORIGIN, HeaderValue::from_static("https://discord.com"));
     }
     if rand_int(0, 100) > 30 {
-        headers.insert(REFERER, HeaderValue::from_static("https://discord.com/channels/@me"));
+        headers.insert(
+            REFERER,
+            HeaderValue::from_static("https://discord.com/channels/@me"),
+        );
     }
     if rand_int(0, 100) > 50 {
         headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
@@ -121,15 +126,24 @@ mod tests {
     fn authorization_strips_bot_prefix() {
         let mut headers = reqwest::header::HeaderMap::new();
         set_authorization(&mut headers, "Bot abc123");
-        assert_eq!(headers.get("authorization").unwrap().to_str().unwrap(), "abc123");
+        assert_eq!(
+            headers.get("authorization").unwrap().to_str().unwrap(),
+            "abc123"
+        );
         set_authorization(&mut headers, "  def456  ");
-        assert_eq!(headers.get("authorization").unwrap().to_str().unwrap(), "def456");
+        assert_eq!(
+            headers.get("authorization").unwrap().to_str().unwrap(),
+            "def456"
+        );
     }
 
     #[tokio::test]
     async fn stagger_interruptible_can_abort() {
         let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
         let f = flag.clone();
-        assert!(!startup_stagger_interruptible(move || f.load(std::sync::atomic::Ordering::Relaxed)).await);
+        assert!(
+            !startup_stagger_interruptible(move || f.load(std::sync::atomic::Ordering::Relaxed))
+                .await
+        );
     }
 }
