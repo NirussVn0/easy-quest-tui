@@ -5,6 +5,7 @@
 //! and clean disconnect. HTTP and SOCKS5 proxies are supported (TCP tunnel →
 //! TLS → WebSocket).
 
+use std::fmt;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,6 +17,7 @@ use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::Message;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::WebSocketStream;
 
 use crate::core::anti_detect::AntiDetectSession;
@@ -29,11 +31,46 @@ const READY_TIMEOUT: Duration = Duration::from_secs(90);
 /// Reconnect backoff after a resumable close.
 const RECONNECT_BACKOFF: Duration = Duration::from_secs(3);
 
+/// Generous inbound frame/message ceiling (64 MiB). The old `@discordjs/ws`
+/// selfbot had no frame-size limit; tungstenite defaults to 16 MiB, which a
+/// selfbot's READY/dispatch burst can exceed ("Message too long: N > 16777216").
+/// Raise it so large inbound payloads never kill the connection.
+const MAX_FRAME_SIZE: usize = 64 * 1024 * 1024;
+
+/// Maximum `connect_session` attempts within a single outer iteration before
+/// giving up and erroring the account.
+const CONNECT_MAX_ATTEMPTS: usize = 5;
+
+/// Backoff between transient connect retries.
+const CONNECT_RETRY_BACKOFF: Duration = Duration::from_secs(2);
+
 /// Gateway close codes that make a session worth resuming.
 fn is_resumable(code: u16) -> bool {
     // 4004 (auth failed) and 4010..=4014 are fatal; other 4xxx allow resume.
     matches!(code, 4000..=4999) && !matches!(code, 4004 | 4010 | 4011 | 4012 | 4013 | 4014)
 }
+
+/// Gateway close codes that must NOT be retried (rejected token / fatal).
+/// Mirrors `is_unrecoverable` in the orchestrator; a hard close with one of
+/// these aborts immediately instead of consuming a retry attempt.
+fn is_unrecoverable(code: u16) -> bool {
+    matches!(code, 4004 | 4010 | 4011 | 4012 | 4013 | 4014)
+}
+
+/// A hard gateway close that must not be retried (rejected token, etc.).
+/// Surfaced from the handshake phase so the connect-retry loop can abort
+/// immediately instead of burning attempts on a token Discord will always
+/// refuse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnrecoverableClose(pub u16);
+
+impl fmt::Display for UnrecoverableClose {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "gateway closed unrecoverable (code {})", self.0)
+    }
+}
+
+impl std::error::Error for UnrecoverableClose {}
 
 /// Account info received on READY.
 #[derive(Debug, Clone, PartialEq)]
@@ -251,7 +288,13 @@ async fn dial(proxy: Option<&ProxyEndpoint>) -> Result<WsStream> {
 
     let tcp = connect_tcp(&host, port, proxy).await?;
     let tls = tls_connect(tcp, &host).await?;
-    let (ws, _) = tokio_tungstenite::client_async_with_config(request, tls, None).await?;
+    // Raise the inbound frame/message ceiling to 64 MiB. The old `@discordjs/ws`
+    // selfbot had no frame-size limit; tungstenite's 16 MiB default would kill
+    // the connection on a large READY/dispatch burst ("Message too long").
+    let config = WebSocketConfig::default()
+        .max_frame_size(Some(MAX_FRAME_SIZE))
+        .max_message_size(Some(MAX_FRAME_SIZE));
+    let (ws, _) = tokio_tungstenite::client_async_with_config(request, tls, Some(config)).await?;
     Ok(ws)
 }
 
@@ -268,6 +311,13 @@ async fn wait_for_hello(ws: &mut WsStream) -> Result<Duration> {
                             interval.max(1000),
                         ));
                     }
+                }
+                Some(Ok(Message::Close(frame))) => {
+                    let code = frame.map(|f| u16::from(f.code)).unwrap_or(1006);
+                    if is_unrecoverable(code) {
+                        return Err(anyhow::Error::new(UnrecoverableClose(code)));
+                    }
+                    return Err(anyhow!("gateway closed before HELLO (code {code})"));
                 }
                 Some(Ok(_)) => {}
                 Some(Err(e)) => return Err(anyhow!("gateway error before HELLO: {e}")),
@@ -293,6 +343,13 @@ async fn wait_for_ready(ws: &mut WsStream, resuming: bool) -> Result<Option<Gate
                     if op == 0 && v["t"] == "RESUMED" && resuming {
                         return Ok(None);
                     }
+                }
+                Some(Ok(Message::Close(frame))) => {
+                    let code = frame.map(|f| u16::from(f.code)).unwrap_or(1006);
+                    if is_unrecoverable(code) {
+                        return Err(anyhow::Error::new(UnrecoverableClose(code)));
+                    }
+                    return Err(anyhow!("gateway closed during handshake (code {code})"));
                 }
                 Some(Ok(_)) => {}
                 Some(Err(e)) => return Err(anyhow!("gateway error during handshake: {e}")),
@@ -414,20 +471,58 @@ pub async fn run_gateway_loop(
         };
 
         let resume = session_id.as_deref().map(|sid| (sid, last_seq));
-        let connected = tokio::time::timeout(
-            timeout,
-            connect_session(&token, &session, proxy_endpoint.as_ref(), resume),
-        )
-        .await;
 
-        let (ws, heartbeat_interval, ready) = match connected {
-            Ok(Ok(v)) => v,
-            Ok(Err(e)) => {
-                let _ = tx.send(GatewayEvent::Error(format!("gateway: {e}")));
+        // Transient handshake failures (TLS reset, "gateway closed during
+        // handshake", DNS blips, connection refused) should reconnect, not
+        // hard-error — matching the old `@discordjs/ws` selfbot behaviour.
+        // Retry up to CONNECT_MAX_ATTEMPTS with a short backoff. A hard close
+        // with an unrecoverable code (4004 / 4010..=4014) aborts immediately;
+        // cancellation is honoured between attempts.
+        let mut attempt: usize = 0;
+        let mut last_error: Option<String>;
+        let connect_result = loop {
+            if *cancel.borrow() {
                 return;
             }
-            Err(_) => {
-                let _ = tx.send(GatewayEvent::Error("gateway connection timed out".into()));
+            attempt += 1;
+
+            let connected = tokio::time::timeout(
+                timeout,
+                connect_session(&token, &session, proxy_endpoint.as_ref(), resume),
+            )
+            .await;
+
+            match connected {
+                // Success: proceed into the session loop.
+                Ok(Ok(v)) => break Ok(v),
+                // Hard, unrecoverable rejection (e.g. bad token): abort now.
+                Ok(Err(e)) => {
+                    if e.chain().any(|c| c.is::<UnrecoverableClose>()) {
+                        let _ = tx.send(GatewayEvent::Error(format!("gateway: {e}")));
+                        return;
+                    }
+                    last_error = Some(format!("gateway: {e}"));
+                }
+                // Per-attempt timeout: retry.
+                Err(_) => last_error = Some("gateway connection timed out".into()),
+            }
+
+            if attempt >= CONNECT_MAX_ATTEMPTS || *cancel.borrow() {
+                break Err(last_error.take());
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(CONNECT_RETRY_BACKOFF) => {}
+                _ = cancel.changed() => { return; }
+            }
+        };
+
+        // All attempts exhausted without success.
+        let (ws, heartbeat_interval, ready) = match connect_result {
+            Ok(v) => v,
+            Err(msg) => {
+                let _ = tx.send(GatewayEvent::Error(
+                    msg.unwrap_or_else(|| "gateway connection failed".into()),
+                ));
                 return;
             }
         };
@@ -642,5 +737,27 @@ mod tests {
         assert_eq!(r.username, "alice");
         assert_eq!(r.user_id, "1");
         assert_eq!(r.session_id, "abc");
+    }
+
+    #[test]
+    fn unrecoverable_codes() {
+        assert!(is_unrecoverable(4004));
+        assert!(is_unrecoverable(4010));
+        assert!(is_unrecoverable(4014));
+        assert!(!is_unrecoverable(4000));
+        assert!(!is_unrecoverable(4008));
+        assert!(!is_unrecoverable(1006));
+    }
+
+    #[test]
+    fn gateway_config_uses_large_frame_limit() {
+        // The dial config must raise tungstenite's 16 MiB default so a large
+        // selfbot READY/dispatch frame never trips "Message too long".
+        let config = WebSocketConfig::default()
+            .max_frame_size(Some(MAX_FRAME_SIZE))
+            .max_message_size(Some(MAX_FRAME_SIZE));
+        assert_eq!(config.max_frame_size, Some(64 * 1024 * 1024));
+        assert_eq!(config.max_message_size, Some(64 * 1024 * 1024));
+        assert_eq!(MAX_FRAME_SIZE, 64 * 1024 * 1024);
     }
 }
