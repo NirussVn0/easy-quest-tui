@@ -47,6 +47,8 @@ pub struct App {
     pub add_token_status: String,
     pub accounts: Vec<AccountState>,
     pub selected_account: usize,
+    pub farming_scroll: usize,
+    pub expanded_account: Option<usize>,
     pub farm_started: Option<Instant>,
     add_token_success_at: Option<Instant>,
     orchestrator: Option<std::sync::Arc<Orchestrator>>,
@@ -65,6 +67,8 @@ impl App {
             add_token_status: String::new(),
             accounts: Vec::new(),
             selected_account: 0,
+            farming_scroll: 0,
+            expanded_account: None,
             farm_started: None,
             add_token_success_at: None,
             orchestrator: None,
@@ -267,6 +271,7 @@ impl App {
                     } else {
                         self.selected_account - 1
                     };
+                    self.scroll_to_selected_with_default_viewport();
                 }
             }
             KeyCode::Down => {
@@ -275,9 +280,33 @@ impl App {
                     n if self.selected_account + 1 < n => self.selected_account + 1,
                     _ => 0,
                 };
+                self.scroll_to_selected_with_default_viewport();
+            }
+            KeyCode::Enter => {
+                let selected = self.selected_account;
+                self.expanded_account = if self.expanded_account == Some(selected) {
+                    None
+                } else {
+                    Some(selected)
+                };
+                self.scroll_to_selected_with_default_viewport();
+            }
+            KeyCode::PageUp => {
+                self.farming_scroll = self.farming_scroll.saturating_sub(10);
+            }
+            KeyCode::PageDown => {
+                self.farming_scroll = self.farming_scroll.saturating_add(10);
             }
             _ => {}
         }
+    }
+
+    /// Keep the selected account fully visible, assuming a conservative viewport
+    /// height; the render pass re-clamps with the real terminal height.
+    fn scroll_to_selected_with_default_viewport(&mut self) {
+        let sections = crate::tui::draw::farming_list_sections(self);
+        let scroll = crate::tui::draw::scroll_to_selected(self.selected_account, &sections, 20);
+        self.farming_scroll = scroll;
     }
 
     fn start_farming(&mut self) {
