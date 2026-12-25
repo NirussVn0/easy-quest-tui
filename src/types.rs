@@ -15,6 +15,7 @@ pub type Snowflake = String;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AllQuestsResponse {
+    #[serde(default)]
     pub quests: Vec<Quest>,
     #[serde(default)]
     pub excluded_quests: Vec<PartialQuest>,
@@ -34,7 +35,7 @@ pub struct Quest {
     #[serde(default)]
     pub user_status: Option<QuestUserStatus>,
     #[serde(default)]
-    pub targeted_content: u64,
+    pub targeted_content: serde_json::Value,
     #[serde(default)]
     pub preview: bool,
     #[serde(default)]
@@ -53,7 +54,7 @@ pub struct QuestConfig {
     #[serde(default)]
     pub expires_at: Option<String>,
     #[serde(default)]
-    pub features: u64,
+    pub features: serde_json::Value,
     #[serde(default)]
     pub application: Option<QuestApplication>,
     #[serde(default)]
@@ -94,7 +95,7 @@ pub struct QuestUserStatus {
     #[serde(default)]
     pub last_stream_heartbeat_at: Option<String>,
     #[serde(default)]
-    pub stream_progress_seconds: Option<String>,
+    pub stream_progress_seconds: Option<serde_json::Value>,
     #[serde(default)]
     pub dismissed_quest_content: Option<u64>,
     #[serde(default)]
@@ -247,7 +248,7 @@ pub struct QuestRewardsConfig {
     #[serde(default)]
     pub rewards_expire_at: Option<String>,
     #[serde(default)]
-    pub platforms: u64,
+    pub platforms: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -443,5 +444,97 @@ mod tests {
         .unwrap();
         assert_eq!(q.config.extra.get("foo"), Some(&serde_json::json!(42)));
         assert_eq!(q.id, "1");
+    }
+
+    #[test]
+    fn all_quests_response_happy_shape_with_new_array_fields() {
+        // Mirrors the real 2026-12 /quests/@me payload: `targeted_content`,
+        // `config.features` and `config.rewards_config.platforms` are ARRAYS
+        // (Discord changed them from scalars). The old TS used a bare
+        // `as AllQuestsResponse` cast (zero runtime validation) so it tolerated
+        // this; Rust serde must not reject it either ("failed to decode
+        // response"). Unknown top-level/nested keys must also be ignored.
+        let body = r##"{
+            "quests": [{
+                "id": "1572164075528388738",
+                "targeted_content": [],
+                "preview": false,
+                "traffic_metadata_sealed": "abc",
+                "ad_context": {"foo": 1},
+                "provenance_metadata_sealed": "x",
+                "user_status": null,
+                "config": {
+                    "id": "1572164075528388738",
+                    "config_version": 2,
+                    "starts_at": "2026-12-11T10:00:00+00:00",
+                    "expires_at": "2026-12-26T01:00:00+00:00",
+                    "features": [26, 15],
+                    "share_policy": 3,
+                    "cta_config": {"x": 1},
+                    "application": {"id": "900", "name": "PoE2", "link": "https://poe2.com"},
+                    "assets": {"hero": "h", "quest_bar_hero": "qb", "game_tile": "gt", "logotype": "lt"},
+                    "colors": {"primary": "#000", "secondary": "#fff"},
+                    "messages": {"quest_name": "Q", "game_title": "G", "game_publisher": "P"},
+                    "task_config_v2": {"join_operator": "OR", "tasks": {"PLAY_ON_DESKTOP": {"event_name": "e", "target": 100}}},
+                    "rewards_config": {
+                        "assignment_method": 1,
+                        "platforms": [0],
+                        "rewards": [{"type": 9, "sku_id": "s1"}],
+                        "rewards_expire_at": null
+                    }
+                }
+            }],
+            "excluded_quests": [],
+            "quest_enrollment_blocked_until": null,
+            "quest_access_suspended_until": null
+        }"##;
+        let resp: AllQuestsResponse = serde_json::from_str(body).unwrap();
+        assert_eq!(resp.quests.len(), 1);
+        let q = &resp.quests[0];
+        assert_eq!(q.id, "1572164075528388738");
+        assert_eq!(q.targeted_content, serde_json::json!([]));
+        assert_eq!(q.config.features, serde_json::json!([26, 15]));
+        let rc = q.config.rewards_config.as_ref().unwrap();
+        assert_eq!(rc.platforms, serde_json::json!([0]));
+    }
+
+    #[test]
+    fn all_quests_response_scalar_and_null_field_tolerated() {
+        // The legacy scalar shapes (targeted_content/features/platforms as
+        // numbers) plus explicit nulls must still decode, so we never regress
+        // the old wire format.
+        let body = r##"{
+            "quests": [{
+                "id": "1", "targeted_content": 0, "preview": false, "user_status": null,
+                "config": {
+                    "id": "1", "config_version": 1, "features": 0,
+                    "rewards_config": {"assignment_method": 0, "platforms": 0, "rewards": []}
+                }
+            }]
+        }"##;
+        let resp: AllQuestsResponse = serde_json::from_str(body).unwrap();
+        assert_eq!(resp.quests.len(), 1);
+        assert_eq!(resp.quests[0].targeted_content, serde_json::json!(0));
+        assert_eq!(resp.quests[0].config.features, serde_json::json!(0));
+        assert_eq!(
+            resp.quests[0]
+                .config
+                .rewards_config
+                .as_ref()
+                .unwrap()
+                .platforms,
+            serde_json::json!(0)
+        );
+    }
+
+    #[test]
+    fn all_quests_response_minimal_empty_shape() {
+        // Empty / minimal responses must decode without error (the TS
+        // `as` cast never threw on these).
+        let empty: AllQuestsResponse = serde_json::from_str(r#"{"quests": []}"#).unwrap();
+        assert!(empty.quests.is_empty());
+        let bare: AllQuestsResponse = serde_json::from_str("{}").unwrap();
+        assert!(bare.quests.is_empty());
+        assert!(bare.excluded_quests.is_empty());
     }
 }
